@@ -229,3 +229,41 @@ test('a band taller than its window shows five rows and scrolls by button', asyn
   expect((await again.find({ type: 'Text', text: /Job 2b/ }))?.text).toBe('    ↻ shell: Job 2b')
   await again.unmount()
 })
+
+test('/badge-toggle hides the band and shows it again', async ($, on) => {
+  const store = new Map<string, any>()
+  let release = () => {}
+  on('session.id', () => ({ value: 'self' }))
+  on('session.cwd', () => ({ value: '/x/me' }))
+  on('process.run', () => ({ value: { stdout: '', stderr: '', code: 0 } }))
+  on('agent.list', () => ({ value: [] }))
+  on('clock.now', () => ({ value: 1000 }))
+  on('clock.every', () => new Promise((r) => (release = () => r({ value: undefined }))))
+  on('store.set', (_, e: any) => {
+    store.set(e.key, e.value)
+    return { value: undefined }
+  })
+  on('store.get', (_, e: any) => ({ value: store.get(e.key) }))
+  on('store.keys', () => ({ value: [...store.keys()] }))
+  on('ui.invalidate', () => ({ value: undefined }))
+  on('command.register', (_, e: any) => ({ value: { command: e.name } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/x/me', surface: 'desktop', isInteractive: true })
+  store.set('activity:other', { busy: true, agents: 0, name: 'BUG FIX 5', activity: 'Run tests', at: 1000 })
+  release()
+  await new Promise((r) => setTimeout(r, 20))
+
+  const off: any = await $.command.run({ command: 'badge-toggle', args: '' } as any)
+  expect(off.text).toContain('hidden')
+  expect(store.get('settings:hidden')).toBe(true)
+  let ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as any)
+  expect(await ui.find({ type: 'Text', text: /working/ })).toBeUndefined()
+  await ui.unmount()
+
+  const on2: any = await $.command.run({ command: 'badge-toggle', args: '' } as any)
+  expect(on2.text).toContain('shown')
+  ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as any)
+  expect((await ui.find({ type: 'Text', text: /1 session working/ }))?.text).toBe('● 1 session working')
+  await ui.unmount()
+})

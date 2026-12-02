@@ -26,6 +26,16 @@ with the ▲ ▼ buttons beside the header, which also shows which rows are in v
 
 When everything is idle it draws nothing.
 
+## Turning it off
+
+- **Hide it for a while:** `/badge-toggle` hides the band in every session on this machine, and
+  running it again shows it. The choice is remembered across restarts. Sessions keep sharing their
+  state in the background, so the band is up to date the moment it comes back.
+- **Switch it off completely:** `claude plugin disable session-activity-badge@local-mods`, then
+  `/reload-plugins` (or restart). Nothing of the mod runs until
+  `claude plugin enable session-activity-badge@local-mods`. You can also do this from `/plugin` →
+  Installed.
+
 ## How it works
 
 Every session that loads the mod writes its own record (busy flag, running-subagent count, task-list
@@ -48,8 +58,7 @@ macOS); where that fails the folder name is used.
 
 The repository is private: you need read access to it, and git must be able to reach GitHub (SSH key
 or credential helper). Then run `/reload-plugins` in sessions that are already open. Needs Claude
-Code 2.1.287+ in the terminal, 2.1.286+ in the Desktop app. Turn off with `/plugin` → Installed →
-disable.
+Code 2.1.287+ in the terminal, 2.1.286+ in the Desktop app.
 
 ## Tests
 

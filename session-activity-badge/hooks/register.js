@@ -10,6 +10,8 @@
 // ponytail: one key per session, polled every 3 s; fine for a handful of sessions on one machine.
 
 const KEY_PREFIX = 'activity:'
+// One switch for every session on the machine, outside KEY_PREFIX so poll() skips it.
+const HIDDEN_KEY = 'settings:hidden'
 const POLL_MS = 3000
 // A record not refreshed for this long belongs to a session that crashed or was closed without
 // session.end; treat it as idle and delete it later.
@@ -58,6 +60,8 @@ let othersRows = []
 // The band's own scroll window: the first body row shown, and how many body rows the last draw had.
 let bandOffset = 0
 let bandRows = 0
+// True while /badge-toggle has hidden the band; records are still published, so showing it again is instant.
+let hidden = false
 
 function summarize() {
   if (plan.length === 0) return null
@@ -190,7 +194,10 @@ async function tick($) {
   ownAgents = agents
   await publish($)
   const othersChanged = await poll($)
-  if (ownChanged || othersChanged) $.ui.invalidate('ui.render')
+  const nowHidden = (await $.store.get(HIDDEN_KEY)) === true
+  const hiddenChanged = nowHidden !== hidden
+  hidden = nowHidden
+  if (ownChanged || othersChanged || hiddenChanged) $.ui.invalidate('ui.render')
 }
 
 // Moves the band's window by `by` rows, kept inside the rows the last draw had; true if it moved.
@@ -262,12 +269,29 @@ export function register(on) {
     if (Array.isArray(previous?.background)) background = previous.background
     await readOwnName($)
     await publish($)
+    hidden = (await $.store.get(HIDDEN_KEY)) === true
     $.clock.every(POLL_MS, () => tick($))
     await $.command.register({
       name: 'badge-clear',
       description: "Clear this session's background-task rows from the activity badge",
     })
+    await $.command.register({
+      name: 'badge-toggle',
+      description: 'Hide or show the activity badge in every session on this machine',
+    })
     return next(e)
+  })
+
+  // Other sessions pick the switch up on their next poll, within a few seconds.
+  on('command.run', { command: 'badge-toggle' }, async ($) => {
+    hidden = !hidden
+    await $.store.set(HIDDEN_KEY, hidden)
+    $.ui.invalidate('ui.render')
+    return {
+      text: hidden
+        ? 'Activity badge hidden in every session. Run /badge-toggle again to show it.'
+        : 'Activity badge shown again in every session.',
+    }
   })
 
   // A task that ended without a notice (stopped from the app's panel, or gone before a TaskStop
@@ -377,6 +401,7 @@ export function register(on) {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (hidden) return next(e)
     const parts = []
     const working = othersRows.filter((r) => r.busy).length
     if (working > 0) parts.push(plural(working, 'session') + ' working')
